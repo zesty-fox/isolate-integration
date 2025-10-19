@@ -1,49 +1,53 @@
 # Isolate Integration
 
-这个 crate 提供了一个 Rust 接口来使用 [ioi/isolate](https://github.com/ioi/isolate) 沙箱程序。
+English | [简体中文](README_CN.md)
 
-使用 `tokio` 异步运行时来管理沙箱的生命周期和执行命令。
+A Rust interface for the [ioi/isolate](https://github.com/ioi/isolate) sandbox program.
 
-## 前提条件
+Uses the `tokio` async runtime to manage sandbox lifecycle and execute commands.
 
-首先，确保系统已安装 isolate。请参考 [ioi/isolate](https://github.com/ioi/isolate)。
+## Prerequisites
 
-关于 `isolate` 的配置，参阅 [isolate document](https://github.com/ioi/isolate/blob/master/isolate.1.txt) 的 `INSTALLATION` 部分。
+First, ensure that isolate is installed on your system. Please refer to [ioi/isolate](https://github.com/ioi/isolate).
 
-如果需要使用 `cgroup` 相关特性（推荐，如 `--cg-mem` 选项），请确保系统支持 cgroup v2。
+For `isolate` configuration, see the `INSTALLATION` section of the [isolate document](https://github.com/ioi/isolate/blob/master/isolate.1.txt).
 
-## 基本用法
+If you need to use `cgroup` related features (recommended, such as the `--cg-mem` option), ensure your system supports cgroup v2.
 
-`isolate` 用法、选项含义等请参考 [isolate document](https://www.ucw.cz/isolate/isolate.1.html)。
+## Basic Usage
 
-下面是一个示例：
+For `isolate` usage, option meanings, etc., please refer to the [isolate document](https://www.ucw.cz/isolate/isolate.1.html).
+
+More examples can be found in the `examples` directory.
+
+Here's an example:
 
 ```rust
 use isolate_integration::{IsolateSandbox, ResourceLimits};
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    // 创建沙箱（默认启用 cgroup）
+    // Create sandbox
     let sandbox = IsolateSandbox::new(0)
         .with_stdin("input.txt")
         .with_stdout("output.txt")
         .with_stderr("error.txt");
 
-    // 如果需要禁用 cgroup
+    // If you need to disable cgroup
     let sandbox_no_cg = IsolateSandbox::new(1)
         .disable_cgroups()
         .with_stdin("input.txt");
 
-    // 设置资源限制
+    // Set resource limits
     let limits = ResourceLimits::new()
-        .with_time_limit(1.0)      // 1 秒时间限制
-        .with_cg_memory_limit(64 * 1024)  // 64 MB 内存限制
-        .with_process_limit(1);        // 只允许 1 个进程
+        .with_time_limit(1.0)      // 1 second time limit
+        .with_cg_memory_limit(64 * 1024)  // 64 MB memory limit
+        .with_process_limit(1);        // Allow only 1 process
 
-    // 初始化沙箱
+    // Initialize sandbox
     sandbox.init(&limits).await?;
 
-    // 运行命令
+    // Run command
     let result = sandbox.run("echo", ["Hello, World!"], &limits).await?;
 
     println!("exit code: {:?}", result.exit_code);
@@ -51,117 +55,118 @@ async fn main() -> anyhow::Result<()> {
     println!("memory: {} KB", result.cg_memory_used);
     println!("output: {}", result.stdout);
 
-    // 清理沙箱
+    // Cleanup sandbox
     sandbox.cleanup().await?;
     
     Ok(())
 }
 ```
 
-## 高级配置
+## Advanced Configuration
 
-### 目录绑定
+### Directory Binding
 
 ```rust
 use isolate_integration::DirectoryRule;
 
 let sandbox = IsolateSandbox::new(1)
-    // 绑定外部目录到沙箱内部
+    // Bind external directory to sandbox
     .with_directory_rule(DirectoryRule::bind("/tmp/work", "/tmp/sandbox_work").read_write())
-    // 创建临时目录
+    // Create temporary directory
     .with_directory_rule(DirectoryRule::tmp("/tmp/temp"))
-    // 绑定系统目录（只读，禁止执行）
+    // Bind system directory (read-only, no execution)
     .with_directory_rule(DirectoryRule::bind_same("/usr/bin").no_exec())
-    // 挂载文件系统
+    // Mount filesystem
     .with_directory_rule(DirectoryRule::filesystem("proc"));
 ```
 
-### 环境变量
+### Environment Variables
 
 ```rust
 use isolate_integration::EnvRule;
 
 let sandbox = IsolateSandbox::new(2)
-    // 继承环境变量
+    // Inherit environment variable
     .with_env_rule(EnvRule::Inherit("HOME".to_string()))
-    // 设置环境变量
+    // Set environment variable
     .with_env_rule(EnvRule::Set("PATH".to_string(), "/usr/bin:/bin".to_string()))
-    // 继承所有环境变量
+    // Inherit all environment variables
     .with_env_rule(EnvRule::FullEnv);
 ```
 
-### 资源限制
+### Resource Limits
 
 ```rust
 let limits = ResourceLimits::new()
-    .with_time_limit(2.0)              // CPU 时间限制
-    .with_wall_time_limit(10.0)        // 墙钟时间限制
-    .with_memory_limit(128 * 1024)     // 内存限制
-    .with_cg_memory_limit(256 * 1024)  // 控制组内存限制
-    .with_open_files_limit(64)         // 打开文件数限制
-    .with_file_size_limit(1024)        // 单文件大小限制
-    .with_process_limit(5);            // 进程数限制
+    .with_time_limit(2.0)              // CPU time limit
+    .with_wall_time_limit(10.0)        // Wall clock time limit
+    .with_memory_limit(128 * 1024)     // Memory limit
+    .with_cg_memory_limit(256 * 1024)  // Control group memory limit
+    .with_open_files_limit(64)         // Open files limit
+    .with_file_size_limit(1024)        // File size limit
+    .with_process_limit(5);            // Process limit
 ```
 
-### 特殊选项
+### Special Options
 
 ```rust
 let sandbox = IsolateSandbox::new(3)
-    .use_cgroups()          // 启用控制组（默认已启用）
-    .disable_cgroups()      // 禁用控制组
-    .share_network()        // 共享网络命名空间
-    .no_default_dirs()      // 不绑定默认目录
-    .verbose();             // 详细输出
+    .use_cgroups()          // Enable control groups
+    .disable_cgroups()      // Disable control groups
+    .share_network()        // Share network namespace
+    .no_default_dirs()      // Don't bind default directories
+    .verbose();             // Verbose output
 ```
 
-## 编译和运行示例
+## Build and Run Examples
 
-参见 `examples/sandbox_usage.rs` 中的完整示例，
-运行示例：
+See the complete example in `examples/sandbox_usage.rs`.
+Run the example:
 
 ```bash
 cargo run --example sandbox_usage
 ```
 
-## API 简要参考
+## API Quick Reference
 
 ### IsolateSandbox
 
-主要的沙箱类，提供以下方法：
+Main sandbox class, provides the following methods:
 
-- `new(box_id: u32)` - 创建新的沙箱实例
-- `init(&self, limits: &ResourceLimits)` - 初始化沙箱
-- `run<I, S>(&self, program: &str, args: I, limits: &ResourceLimits)` - 运行命令
-- `cleanup(&self)` - 清理沙箱
-- `disable_cgroups(self)` - 禁用控制组（如果不需要）
+- `new(box_id: u32)` - Create a new sandbox instance
+- `init(&self, limits: &ResourceLimits)` - Initialize the sandbox
+- `run<I, S>(&self, program: &str, args: I, limits: &ResourceLimits)` - Run a command
+- `cleanup(&self)` - Clean up the sandbox
+- `disable_cgroups(self)` - Disable control groups (if not needed)
 
 ### ResourceLimits
 
-资源限制配置：
+Resource limit configuration:
 
-- `with_time_limit(seconds: f64)` - 设置 CPU 时间限制
-- `with_memory_limit(kb: u32)` - 设置内存限制
-- `with_wall_time_limit(seconds: f64)` - 设置墙上时间限制
-- `with_process_limit(count: u32)` - 设置进程数限制。与 `isolate` 的 `--processes` 选项不同，不给出该限制时允许无限制的进程数。
+- `with_time_limit(seconds: f64)` - Set CPU time limit
+- `with_memory_limit(kb: u32)` - Set memory limit
+- `with_wall_time_limit(seconds: f64)` - Set wall clock time limit
+- `with_process_limit(count: u32)` - Set process limit. Unlike isolate's `--processes` option, unlimited processes are allowed when this limit is not specified.
 
 ### DirectoryRule
 
-目录绑定规则：
+Directory binding rules:
 
-- `bind(inside, outside)` - 绑定外部目录
-- `bind_same(path)` - 绑定到相同路径
-- `tmp(path)` - 创建临时目录
-- `filesystem(name)` - 挂载文件系统
+- `bind(inside, outside)` - Bind external directory
+- `bind_same(path)` - Bind to the same path
+- `tmp(path)` - Create temporary directory
+- `filesystem(name)` - Mount filesystem
 
 ### ExecutionResult
 
-执行结果包含：
+Execution result contains:
 
-- `exit_code: Option<i32>` - 退出码
-- `signal: Option<i32>` - 信号
-- `time_used: f64` - CPU 时间
-- `wall_time_used: f64` - 墙上时间
-- `memory_used: u32` - 内存使用
-- `killed: bool` - 是否被杀死
-- `stdout: String` - 标准输出
-- `stderr: String` - 标准错误
+- `exit_code: Option<i32>` - Exit code
+- `signal: Option<i32>` - Signal
+- `time_used: f64` - CPU time
+- `wall_time_used: f64` - Wall clock time
+- `memory_used: u32` - Memory usage
+- `killed: bool` - Whether killed
+- `stdout: String` - Standard output
+- `stderr: String` - Standard error
+
