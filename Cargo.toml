@@ -1,0 +1,21 @@
+[package]
+name = "isolate-integration"
+version = "0.1.0"
+edition = "2024"
+authors = ["Zesty_Fox <acceptedzhs@gmail.com>"]
+license = "MIT"
+description = "A Rust interface for the ioi/isolate sandbox program."
+readme = "README.md"
+homepage = "https://github.com/"
+repository = "https://github.com/zesty-fox/isolate-integration"
+documentation = "https://github.com/zesty-fox/isolate-integration"
+keywords = ["isolate", "sandbox", "security", "container"]
+categories = ["os", "asynchronous", "development-tools"]
+
+[dependencies]
+anyhow = "1.0.100"
+tokio = { version = "1.48.0", features = ["full"] }
+
+[[example]]
+name = "sandbox_usage"
+path = "examples/sandbox_usage.rs"
